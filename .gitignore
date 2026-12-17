@@ -23,3 +23,15 @@ dist-ssr
 *.sln
 *.sw?
 .env
+
+# Variáveis de ambiente (nunca versionar chaves)
+.env.*
+!.env.example
+
+# Arquivos temporários gerados pelo Vite
+vite.config.*.timestamp-*
+
+# Arquivos locais de ferramentas
+.bolt/
+supabase/.temp/
+supabase/.branches/

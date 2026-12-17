@@ -1,164 +1,126 @@
-# FitGPT - Planos de Treino com IA
+# FitGPT
 
-Uma aplicação moderna para geração de planos de treino personalizados usando inteligência artificial.
+Aplicação web que gera planos de treino personalizados com inteligência artificial, a partir do nível, objetivo, tempo disponível e equipamentos de cada pessoa. Projeto de TCC.
 
-##  Configuração
+## Funcionalidades
 
-### 1. Instalar Dependências
+- Cadastro e login de usuários (Supabase Auth)
+- Geração de treinos com IA (OpenAI), com fallback para templates locais
+- Catálogo de treinos com filtros, busca e página de detalhes
+- Favoritos, agenda semanal de treinos e histórico de progresso
+- Perfil do usuário (idade, peso, altura, nível e objetivos), usado no prompt da IA
+- Busca de academias próximas com Google Maps
+- Modo offline com dados de exemplo, para rodar sem nenhuma chave
+
+## Stack
+
+| Camada | Tecnologias |
+| --- | --- |
+| Front-end | React 18, TypeScript, Vite, Tailwind CSS, React Router, Framer Motion |
+| Back-end local | Node.js, Express, SDK da OpenAI |
+| Back-end em produção | Supabase (PostgreSQL, Auth, Row Level Security, Edge Functions em Deno) |
+| APIs externas | OpenAI, Google Maps JavaScript API |
+
+## Arquitetura
+
+```
+Navegador (React + Vite)
+   │
+   ├── Supabase (Auth + PostgreSQL com RLS)
+   │
+   └── Geração de treino com IA
+         ├── desenvolvimento: server/index.js (Express)  ──> OpenAI
+         └── produção: supabase/functions/generate-workout ──> OpenAI
+```
+
+Em desenvolvimento o front chama `VITE_API_URL/api/generate-workout`. Em produção chama a Edge Function `generate-workout` do Supabase. Nos dois casos a chave da OpenAI fica só no servidor e nunca vai para o navegador.
+
+## Como rodar
+
+Pré-requisitos: Node.js 18+ e npm.
 
 ```bash
+git clone https://github.com/balko596/fitGPT-TCC.git
+cd fitGPT-TCC
 npm install
+cp .env.example .env   # depois troque os placeholders pelas suas chaves
+npm run dev:all        # front (Vite) + servidor da IA (Express)
 ```
 
-### 2. Configurar Variáveis de Ambiente
+Outros scripts:
 
-Copie o arquivo `.env.example` para `.env` e configure as variáveis:
+| Comando | O que faz |
+| --- | --- |
+| `npm run dev` | Só o front-end, em http://localhost:5173 |
+| `npm run server` | Só o servidor Express da IA, em http://localhost:5000 |
+| `npm run build` | Build de produção em `dist/` |
+| `npm run lint` | ESLint |
+
+Sem o arquivo `.env` a aplicação abre em modo offline, com dados de exemplo e o login de teste `teste@fitgpt.com` / `123456` (só funciona nesse modo).
+
+## Variáveis de ambiente
+
+Todas as chaves ficam fora do código. Use `.env.example` como modelo; o `.env` está no `.gitignore`.
+
+| Variável | Onde é usada | Serviço | Obrigatória |
+| --- | --- | --- | --- |
+| `VITE_SUPABASE_URL` | `src/lib/supabase.ts` | Supabase | Para modo online |
+| `VITE_SUPABASE_ANON_KEY` | `src/lib/supabase.ts`, `src/services/workoutService.ts` | Supabase | Para modo online |
+| `OPENAI_API_KEY` | `server/index.js` (via `.env`) e `supabase/functions/generate-workout` (via segredo do Supabase) | OpenAI | Para IA |
+| `VITE_API_URL` | `src/services/workoutService.ts` | Servidor local | Não (padrão `http://localhost:5000`) |
+| `PORT` | `server/index.js` | Servidor local | Não (padrão `5000`) |
+| `VITE_GOOGLE_MAPS_API_KEY` | `src/pages/GymFinderPage.tsx` | Google Maps | Para busca de academias |
+
+Variáveis com prefixo `VITE_` vão para o bundle do navegador, então só coloque nelas chaves públicas (a anon key do Supabase e uma chave do Google Maps restrita por domínio). A chave da OpenAI nunca deve ter prefixo `VITE_`.
+
+## Banco de dados (Supabase)
+
+1. Crie um projeto em [supabase.com](https://supabase.com) e copie a URL e a anon key para o `.env`.
+2. No SQL Editor, rode as migrações de `supabase/migrations/` em ordem de nome:
+   1. `20250616060350_curly_field.sql` (tabelas `profiles`, `workouts`, `user_favorites`, `user_workout_history`)
+   2. `20250616060847_wild_plain.sql`
+   3. `20250618005613_noisy_sky.sql` (agenda `user_workout_schedule`)
+   4. `20250618010200_raspy_gate.sql` (progresso `user_progress_stats`)
+   5. `20250618015255_heavy_gate.sql`
+   6. `20250618015631_muddy_tree.sql`
+   7. `20251126194203_add_profile_creation_trigger.sql` (cria o perfil ao registrar)
+
+   Ou, com a [Supabase CLI](https://supabase.com/docs/guides/cli): `supabase db push`.
+
+### Edge Function da IA
 
 ```bash
-cp .env.example .env
+supabase functions deploy generate-workout
+supabase secrets set OPENAI_API_KEY=SUA_CHAVE_DA_OPENAI_AQUI
 ```
 
-Edite o arquivo `.env` com suas chaves:
-
-```env
-# Supabase (Obrigatório para persistência de dados)
-VITE_SUPABASE_URL=https://seu-projeto.supabase.co
-VITE_SUPABASE_ANON_KEY=sua-chave-anonima
-
-# OpenAI (Opcional - para geração de treinos com IA)
-OPENAI_API_KEY=sua-chave-openai
-
-# Google Maps (Opcional - para encontrar academias)
-VITE_GOOGLE_MAPS_API_KEY=sua-chave-google-maps
-```
-
-### 3. Configurar Supabase
-
-#### 3.1. Criar Projeto no Supabase
-
-1. Acesse [supabase.com](https://supabase.com)
-2. Crie uma conta e um novo projeto
-3. Anote a URL e a chave anônima do projeto
-
-#### 3.2. Executar Migrações
-
-No painel do Supabase, vá para "SQL Editor" e execute as migrações na ordem:
-
-1. `supabase/migrations/20250616060350_curly_field.sql`
-2. `supabase/migrations/20250616060847_wild_plain.sql`
-3. `supabase/migrations/20250618005613_noisy_sky.sql`
-4. `supabase/migrations/20250618010200_raspy_gate.sql`
-5. `supabase/migrations/20250618015255_heavy_gate.sql`
-
-### 4. Executar a Aplicação
-
-```bash
-# Desenvolvimento
-npm run dev
-
-# Servidor backend (se usar OpenAI)
-npm run server
-
-# Ambos simultaneamente
-npm run dev:all
-```
-
-## Configurações Opcionais
-
-### OpenAI (Geração de Treinos com IA)
-
-Para habilitar a geração de treinos com IA:
-
-1. Crie uma conta na [OpenAI](https://platform.openai.com)
-2. Gere uma API key
-3. Adicione a chave no arquivo `.env`
-4. Execute `npm run server` para o backend
-
-### Google Maps (Encontrar Academias)
-
-Para habilitar a busca de academias:
-
-1. Acesse o [Google Cloud Console](https://console.cloud.google.com)
-2. Ative a Maps JavaScript API
-3. Gere uma API key
-4. Adicione a chave no arquivo `.env`
-
-## Como Usar
-
-### Modo Offline (Padrão)
-
-A aplicação funciona completamente offline com:
-- Dados de exemplo pré-carregados
-- Login de teste: `teste@fitgpt.com` / `123456`
-- Geração de treinos usando templates locais
-
-### Modo Online (Com Supabase)
-
-Com Supabase configurado:
-- Criação de contas reais
-- Sincronização entre dispositivos
-- Persistência de dados na nuvem
-
-##  Estrutura do Projeto
+## Estrutura do projeto
 
 ```
 src/
-├── components/          # Componentes reutilizáveis
-├── contexts/           # Contextos React (Auth, Workout)
-├── pages/              # Páginas da aplicação
-├── services/           # Serviços (API, Supabase)
-├── types/              # Tipos TypeScript
-└── lib/                # Configurações (Supabase)
-
-supabase/
-└── migrations/         # Migrações do banco de dados
-
+├── components/   # Componentes reutilizáveis (cards, filtros, gerador de treino)
+├── contexts/     # Estado global (AuthContext, WorkoutContext)
+├── pages/        # Páginas e rotas
+├── services/     # Regras de negócio e chamadas (treinos, agenda, progresso, prompt da IA)
+├── lib/          # Cliente do Supabase e tipos do banco
+└── types/        # Tipos TypeScript
 server/
-└── index.js           # Servidor Express (OpenAI)
+└── index.js      # API Express que chama a OpenAI (desenvolvimento)
+supabase/
+├── functions/generate-workout/   # Edge Function que chama a OpenAI (produção)
+└── migrations/                   # Esquema do banco e políticas RLS
 ```
 
-##  Deploy
+## Deploy
 
-### Netlify (Recomendado)
-
-1. Conecte seu repositório ao Netlify
-2. Configure as variáveis de ambiente
-3. Deploy automático a cada push
-
-### Vercel
-
-1. Conecte seu repositório ao Vercel
-2. Configure as variáveis de ambiente
-3. Deploy automático
+O front é estático (`npm run build` gera `dist/`) e pode ir para Netlify ou Vercel; `public/_redirects` já trata as rotas do React Router no Netlify. Configure `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` e `VITE_GOOGLE_MAPS_API_KEY` no painel da hospedagem, e a `OPENAI_API_KEY` como segredo do Supabase.
 
 ## Segurança
 
-- Row Level Security (RLS) habilitado no Supabase
-- Autenticação segura com JWT
-- Validação de dados no frontend e backend
-- Sanitização de inputs
-
-## Contribuição
-
-1. Fork o projeto
-2. Crie uma branch para sua feature
-3. Commit suas mudanças
-4. Push para a branch
-5. Abra um Pull Request
+- Row Level Security habilitado nas tabelas do Supabase
+- Chave da OpenAI só no servidor (Express ou Edge Function), nunca no front
+- Nenhuma chave versionada: `.env` ignorado e `.env.example` só com placeholders
 
 ## Licença
 
-Este projeto está sob a licença MIT. Veja o arquivo LICENSE para detalhes.
-
-## Suporte
-
-Se encontrar problemas:
-
-1. Verifique se todas as variáveis de ambiente estão configuradas
-2. Confirme que as migrações do Supabase foram executadas
-3. Consulte os logs do console para erros específicos
-4. Abra uma issue no GitHub com detalhes do problema
-
----
-
-**Desenvolvido usando React, TypeScript, Tailwind CSS e Supabase**
+Este repositório ainda não tem um arquivo de licença.
