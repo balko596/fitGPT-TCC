@@ -18,18 +18,13 @@ const PORT = process.env.PORT || 5000;
 app.use(cors());
 app.use(express.json());
 
-// Debug: Verificar se a chave foi carregada
-console.log('Verificando variáveis de ambiente...');
-console.log('Diretório atual:', __dirname);
-console.log('Arquivo .env em:', path.resolve(__dirname, '../.env'));
-
+// A chave da OpenAI vem só da variável de ambiente OPENAI_API_KEY (arquivo .env, fora do Git).
+// Nunca registre o valor da chave, nem parte dele, nos logs.
 const apiKey = process.env.OPENAI_API_KEY;
 if (apiKey) {
-  console.log('OPENAI_API_KEY encontrada!');
-  console.log('Primeiros caracteres:', apiKey.substring(0, 10) + '...');
+  console.log('OPENAI_API_KEY configurada.');
 } else {
-  console.error('OPENAI_API_KEY NÃO encontrada!');
-  console.log('Variáveis disponíveis:', Object.keys(process.env).filter(k => k.includes('OPENAI')));
+  console.error('OPENAI_API_KEY não configurada. Copie .env.example para .env e preencha a chave.');
 }
 
 // Initialize OpenAI
